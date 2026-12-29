@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright-core";
 import { step } from "../jobs.js";
-import { control, dismissPopups } from "./adapter.js";
+import { control, dismissPopups, showProjects } from "./adapter.js";
 import { config } from "../config.js";
 import { mediaFileName, rawDir } from "../storage.js";
 import { callRpc } from "../browser/rpc.js";
@@ -78,7 +78,8 @@ export async function openProject(page: Page, choice: ProjectChoice): Promise<st
     if (new URL(page.url()).pathname !== "/") await page.goto(flow, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(1_500);
     await dismissPopups(page);
-    await page.getByRole("button", { name: /new project/i }).click({ timeout: 30_000 });
+    await showProjects(page);
+    await control(page, "newProject").first().click({ timeout: 10_000 });
     await page.waitForURL(/\/project\/[0-9a-f-]{36}/, { timeout: 30_000 });
     projectId = projectIdOf(page.url())!;
     if (choice.newProjectTitle) await setProjectTitle(page, choice.newProjectTitle);

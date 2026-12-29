@@ -2,7 +2,7 @@ import type { Page } from "playwright-core";
 import { getBrowser } from "../browser/connect.js";
 import { config } from "../config.js";
 import { signedInEmail } from "./account.js";
-import { blockingPopup, control, controlsAt } from "./adapter.js";
+import { blockingPopup, control, controlsAt, showProjects } from "./adapter.js";
 import { listProjects } from "./projects.js";
 import { readCredits } from "./ui.js";
 import { AGENT_QUOTA_HELP } from "./chat.js";
@@ -102,6 +102,7 @@ export async function checkHealth(): Promise<Health> {
 
     const credits = await readCredits(tab).catch(() => undefined);
     const ui: UiCheck[] = [];
+    await showProjects(tab, 15_000);
     for (const { key, label } of controlsAt("home")) ui.push({ control: label, where: "home", ok: await present(() => control(tab, key)) });
 
     // Project controls are checked in the most recently updated project, without changing it.

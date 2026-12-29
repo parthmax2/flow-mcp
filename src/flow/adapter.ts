@@ -32,10 +32,21 @@ export const CONTROLS = {
     where: "home",
     find: [(p) => p.getByRole("button", { name: /new project/i })],
   },
+  // Flow's December 2026 home page opens on "Quick Flows"; projects are behind their own tab.
+  projectsTab: {
+    label: "Projects tab",
+    where: "home",
+    optional: true,
+    find: [(p) => p.getByRole("tab", { name: /projects/i })],
+  },
   promptBox: {
     label: "Prompt box",
     where: "project",
-    find: [(p) => p.getByRole("textbox", { name: "What do you want to create?" })],
+    find: [
+      (p) => p.getByRole("textbox", { name: "What do you want to create?" }),
+      // Reported in issue #6; not seen on our own test account.
+      (p) => p.getByRole("textbox", { name: "Describe your goal" }),
+    ],
   },
   sendButton: {
     label: "Send button",
@@ -129,8 +140,40 @@ export class PopupBlockingError extends Error {
   }
 }
 
+/*
+ * The guided tour ("Welcome to the new Flow homepage", 1 / 3) dims the page and swallows every
+ * click until it is finished or skipped. It only explains the page, so skipping it is safe.
+ */
+export async function skipTour(page: Page): Promise<void> {
+  const tour = page.locator(".walkthrough-dialog").first();
+  if (!(await tour.isVisible().catch(() => false))) return;
+  await tour.getByRole("button", { name: "Skip", exact: true }).click({ timeout: 3_000 }).catch(() => {});
+  await tour.waitFor({ state: "hidden", timeout: 3_000 }).catch(() => {});
+  if (!(await tour.isVisible().catch(() => false))) healed("Skipped Flow's guided tour");
+}
+
+/**
+ * Brings the "New project" button into view on Flow's home page: skips the tour, which can appear
+ * a moment after the page, and opens the Projects tab when the page has one. Returns whether the
+ * button is there.
+ */
+export async function showProjects(page: Page, timeout = 30_000): Promise<boolean> {
+  const button = control(page, "newProject").first();
+  const tab = control(page, "projectsTab").first();
+  for (const end = Date.now() + timeout; ; ) {
+    await skipTour(page);
+    if (await button.isVisible().catch(() => false)) return true;
+    if ((await tab.isVisible().catch(() => false)) && (await tab.getAttribute("aria-selected").catch(() => null)) !== "true") {
+      await tab.click({ timeout: 3_000 }).catch(() => {});
+    }
+    if (Date.now() >= end) return false;
+    await page.waitForTimeout(500);
+  }
+}
+
 /** Closes an announcement pop-up if it can be closed safely; throws PopupBlockingError if it cannot. */
 export async function dismissPopups(page: Page): Promise<void> {
+  await skipTour(page);
   const title = await blockingPopup(page);
   if (!title) return;
   const dialog = announcement(page);
